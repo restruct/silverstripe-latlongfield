@@ -251,7 +251,6 @@ class LatLongField
     {
         $gmaps_api_key = self::gmaps_api_key(true);
         if(!$gmaps_api_key) {
-//            return user_error('No GMAPS_API_KEY set in ENV, LatLongField::GeoCode()');
             # The notice stays (a missing key is a configuration error, and projects may rely on
             # seeing it), but its return value no longer reaches the caller: user_error() returns
             # true, which callers took for a result.
