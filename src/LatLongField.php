@@ -279,7 +279,6 @@ class LatLongField
             return true;
         });
         try {
-//            $result = file_get_contents($url);
             $result = file_get_contents($url, false, $context);
         } finally {
             restore_error_handler();
@@ -307,7 +306,6 @@ class LatLongField
         $status = is_array($data) ? ($data['status'] ?? null) : null;
 
         // return first result
-//        if($data['status']=="OK"){
         if ($status === 'OK' && is_array($data['results'] ?? null) && $data['results']) {
             return array_shift($data['results']);
         }
@@ -367,34 +365,6 @@ class LatLongField
      */
     public static function calCulateDistance($fromcoordinate, $tocoordinate, $decimals=0)
     {
-//        // Create procedure if not exists;
-//        $exists = DB::query("SELECT IF(
-//			EXISTS (
-//				SELECT 1 FROM Information_schema.Routines
-//				WHERE SPECIFIC_NAME = 'calc_distance'
-//				AND ROUTINE_TYPE='FUNCTION'
-//				),
-//			'function exists', 'not found')");
-////		Debug::dump($exists->numRecords( ));
-//        if (array_shift($exists->first()) == 'not found') {
-//            Debug::dump('LatLongField::calCulateDistance - INFO: DEFINING calc_distance FUNCTION in DB');
-//            DB::query("CREATE FUNCTION calc_distance
-//					(lat1 DECIMAL(10,6), long1 DECIMAL(10,6), lat2 DECIMAL(10,6), long2 DECIMAL(10,6))
-//					RETURNS DECIMAL(10,6)
-//					RETURN (6353 * 2 * ASIN(SQRT(
-//							POWER(SIN((lat1 - abs(lat2)) * pi()/180 / 2),2) + COS(lat1 * pi()/180 )
-//							* COS( abs(lat2) *  pi()/180) * POWER(SIN((long1 - long2) *  pi()/180 / 2), $decimals)
-//						)))");
-//        }
-//        $query_result = DB::query("SELECT ROUND(calc_distance($fromcoordinate,$tocoordinate), 0)");
-//        $result = array_shift($query_result->first());
-////		Debug::dump("Distance between Eiffel Tower (48.858278,2.294254) and Big Ben (51.500705,-0.124575)
-////			".DB::query("SELECT ROUND(calc_distance(51.500705,-0.124575,48.858278,2.294254), 2)")." KM");
-//        //Debug::dump("Distance Eiffel Tower (48.858278,2.294254) - Big Ben (51.500705,-0.124575): $result KM");
-//        return $result;
-
-//        [$lat1, $lng1] = explode(",", $fromcoordinate, 2);
-//        [$lat2, $lng2] = explode(",", $tocoordinate, 2);
         $from = self::parseLatLong($fromcoordinate);
         $to = self::parseLatLong($tocoordinate);
         if ($from === null || $to === null) {
@@ -416,7 +386,6 @@ class LatLongField
         $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
         $km = $r * $c;
 
-        //return $km;
         return round($km, $decimals);
     }
 
