@@ -1,0 +1,233 @@
+name: CI
+
+on:
+  push:
+    # The v1 line (Silverstripe 4 and 5, bug fixes only). Until 1.0.8 it was a hotfix branch
+    # without CI; since 2026-12-13 it has this workflow, because our own release lines without CI
+    # get CI (decision of 2026-12-10). Modelled on main's workflow and on admintweaks v3 (also a
+    # Silverstripe 4/5 line).
+    branches: [v1]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: SS${{ matrix.silverstripe }} / PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # This branch is the Silverstripe 4/5 line (composer.json: framework ^4 || ^5); SS5 and
+          # SS6 are on main (2.x) with their own workflow. SS5: the oldest and newest PHP it is used
+          # with here (8.1 and 8.3), as on main.
+          - silverstripe: '5'
+            php: '8.1'
+            recipe: '^5'
+            testing: '^3'
+          - silverstripe: '5'
+            php: '8.3'
+            recipe: '^5'
+            testing: '^3'
+          # No SS4 leg. SS4 is end of life, its releases sit under advisories that will never be
+          # fixed, and with Composer's advisory blocking on (a standing rule, also for this
+          # throwaway host) an SS4 host cannot resolve. Blocking is NOT lifted for it. The SS4 line
+          # is checked by the lint job below instead (PHP syntax from SS4's PHP floor up, and
+          # composer validate).
+
+    services:
+      database:
+        # MariaDB rather than MySQL: it matches both the local dev machines and the Forge
+        # servers, so a version-specific failure here means something real.
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: ss_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+
+    steps:
+      - name: Check out the module
+        uses: actions/checkout@v7
+        with:
+          path: module
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, intl, pdo_mysql, mysqli, gd, zip, dom, xml, tokenizer, simplexml, ctype, hash, session
+          tools: composer:v2
+          coverage: none
+
+      - name: Build a host project
+        # The module cannot be tested on its own: it needs a booted Silverstripe app. The host
+        # composer.json is written by hand; recipe-cms brings in the admin and the CMS, whose page
+        # edit form the suite renders the field in (the module itself only requires framework).
+        #
+        # The module is pulled in through a PATH repository pointing at the checkout, symlinked
+        # rather than mirrored: /tests is export-ignore in .gitattributes, so a mirrored
+        # (dist-style) install would contain no tests at all and the suite would silently pass
+        # with nothing in it.
+        run: |
+          mkdir -p app-host
+          cd app-host
+          cat > composer.json <<JSON
+          {
+            "name": "restruct/ci-host",
+            "require": {
+              "silverstripe/recipe-cms": "${{ matrix.recipe }}",
+              "silverstripe/recipe-testing": "${{ matrix.testing }}",
+              "restruct/silverstripe-latlongfield": "*"
+            },
+            "repositories": [
+              { "type": "path", "url": "../module", "options": { "symlink": true } }
+            ],
+            "autoload-dev": {
+              "psr-4": {
+                "Restruct\\\\LatLong\\\\Tests\\\\": "vendor/restruct/silverstripe-latlongfield/tests/"
+              }
+            },
+            "minimum-stability": "dev",
+            "prefer-stable": true,
+            "config": { "allow-plugins": true }
+          }
+          JSON
+          # Silverstripe 5 is in security-fixes-only until its April 2027 EOL, and every release of
+          # silverstripe/cms 5 is covered by advisory PKSA-pjvm-vnw2-n3m2 (range <6.2.1), which will
+          # not be patched there. Composer therefore refuses to install it under the default policy.
+          # Formerly blocking was disabled here, in a throwaway CI host project.
+          # No longer: Composer's advisory blocking stays ON (standing rule, also for a throwaway
+          # host). The SS5 legs instead use the restruct SS5 security forks (patched -pN tags) and the
+          # advisory feed that matches them, in this order after the module's path repository: forks,
+          # feed, Packagist without the forked names, no default Packagist. The block is the one in
+          # the README of restruct/ss5-advisories ("Use it in a project"); keep the two in step.
+          # no-api: Composer reads the forks with git instead of the GitHub API. Through the API it makes
+          # two requests per tag (some 2,800 for the five forks), which exceeds the hourly limit of the
+          # workflow token once two SS5 legs run at the same time and fails as "Could not authenticate
+          # against github.com". The README block of restruct/ss5-advisories does not have this key.
+          # SS6 needs none of this (CMS 6 carries the fixes upstream).
+          if [ "${{ matrix.silverstripe }}" = "5" ]; then
+            jq '.repositories += (
+                  [ "framework", "versioned", "assets", "userforms", "mfa" ] as $forks
+                  | [ $forks[] | { type: "vcs", url: "https://github.com/restruct/silverstripe-\(.)", only: ["silverstripe/\(.)"], "no-api": true } ]
+                  + [ { type: "composer", url: "https://restruct.github.io/ss5-advisories" },
+                      { type: "composer", url: "https://repo.packagist.org",
+                        exclude: ([ $forks[] | "silverstripe/\(.)" ] + ["silverstripe/cms"]) },
+                      { "packagist.org": false } ]
+                )' composer.json > composer.tmp
+            mv composer.tmp composer.json
+            echo "SS5: restruct security forks + ss5-advisories feed added"
+          fi
+          composer update --no-interaction --no-progress
+
+      - name: Configure the test suite
+        # This branch has no phpunit.xml.dist (main has one; CI-only change here, so none is
+        # added), so the runner settings are written here: the same bootstrap and failOnWarning
+        # as main's phpunit.xml.dist, with the module's suite and the consumer suite.
+        run: |
+          cd app-host
+          cat > phpunit.xml <<'XML'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!-- failOnWarning is pinned so a warning fails the run the same way as on main's
+               workflow (PHPUnit 9 here, 11 there). failOnEmptyTestSuite: a suite that loaded no
+               tests must not end green. -->
+          <phpunit bootstrap="vendor/silverstripe/framework/tests/bootstrap.php" colors="true"
+                   failOnWarning="true" failOnEmptyTestSuite="true">
+              <testsuites>
+                  <testsuite name="latlongfield">
+                      <directory>vendor/restruct/silverstripe-latlongfield/tests</directory>
+                  </testsuite>
+                  <testsuite name="consumer">
+                      <directory>app/tests</directory>
+                  </testsuite>
+              </testsuites>
+          </phpunit>
+          XML
+          cat phpunit.xml
+
+      - name: Add a consumer-shape database test
+        # A module's own suite cannot catch a test fixture that breaks CONSUMING projects: its
+        # fixtures are loaded by PHPUnit, not registered in the class manifest. This test runs as
+        # the consumer would, with the module's tests/ in the manifest, and must still build the
+        # temp database.
+        run: |
+          mkdir -p app-host/app/tests
+          cat > app-host/app/tests/ConsumerDbTest.php <<'PHP'
+          <?php
+
+          use SilverStripe\Dev\SapphireTest;
+          use SilverStripe\Security\Member;
+
+          class ConsumerDbTest extends SapphireTest
+          {
+              protected $usesDatabase = true;
+
+              public function testTempDatabaseBuilds()
+              {
+                  $m = Member::create(['FirstName' => 'x']);
+                  $m->write();
+                  $this->assertGreaterThan(0, $m->ID);
+              }
+          }
+          PHP
+
+      - name: Run tests
+        working-directory: app-host
+        env:
+          SS_DATABASE_CLASS: MySQLDatabase
+          SS_DATABASE_SERVER: 127.0.0.1
+          SS_DATABASE_PORT: 3306
+          SS_DATABASE_USERNAME: root
+          SS_DATABASE_PASSWORD: root
+          SS_DATABASE_NAME: ss_ci
+          SS_ENVIRONMENT_TYPE: dev
+        # Flush on every run, or a stale test manifest reads as a broken test. On SS5 the flush
+        # must be a `flush=1` argument AFTER a path: with `--testsuite <name> flush=1`, PHPUnit 9
+        # takes `flush=1` as the test file, aborts with 'Cannot open file "flush=1".' and exits 1,
+        # so the suites are addressed by their directories.
+        #
+        # --fail-on-empty-test-suite (PHPUnit 9.6 accepts it, although its --help does not list
+        # it): a suite that loaded no tests at all otherwise ends green.
+        run: |
+          vendor/bin/phpunit --fail-on-empty-test-suite vendor/restruct/silverstripe-latlongfield/tests flush=1
+          vendor/bin/phpunit --fail-on-empty-test-suite app/tests flush=1
+
+      - name: Boot the app and build the database
+        # The suite proves the classes behave; this proves the module does not break a real boot
+        # or a flush (where an unguarded optional dependency would fatal).
+        working-directory: app-host
+        env:
+          SS_DATABASE_CLASS: MySQLDatabase
+          SS_DATABASE_SERVER: 127.0.0.1
+          SS_DATABASE_PORT: 3306
+          SS_DATABASE_USERNAME: root
+          SS_DATABASE_PASSWORD: root
+          SS_DATABASE_NAME: ss_ci
+          SS_ENVIRONMENT_TYPE: dev
+        run: vendor/bin/sake dev/build flush=1
+
+  lint:
+    name: Lint PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # composer.json on this line declares no php constraint, so the range is that of the
+        # Silverstripe majors it allows: 7.4 (SS4's floor) to 8.3 (the SS5 ceiling tested above).
+        # This job is also what checks the SS4 line, which has no install/PHPUnit leg above.
+        php: ['7.4', '8.1', '8.3']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Syntax check every PHP file
+        run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: composer.json is valid
+        run: composer validate --strict --no-check-lock
