@@ -1,25 +1,30 @@
 {
-  "name": "restruct/silverstripe-latlongfield",
-  "description": "Stand-alone latlong field, abstracted from mappable or a comparable module",
-  "type": "silverstripe-vendormodule",
-  "keywords": ["silverstripe", "mappable", "geocoding"],
-  "authors": [
-    {
-      "name": "restruct"
-    }],
-  "autoload": {
-    "psr-4": {
-      "Restruct\\SilverStripe\\Forms\\": "src/"
+    "name": "restruct/silverstripe-latlongfield",
+    "description": "Stand-alone latlong field, abstracted from mappable or a comparable module",
+    "license": "MIT",
+    "type": "silverstripe-vendormodule",
+    "keywords": [
+        "silverstripe",
+        "mappable",
+        "geocoding"
+    ],
+    "authors": [
+        {
+            "name": "restruct"
+        }
+    ],
+    "autoload": {
+        "psr-4": {
+            "Restruct\\SilverStripe\\Forms\\": "src/"
+        }
+    },
+    "require": {
+        "silverstripe/framework": "^4 || ^5",
+        "ext-json": "*"
+    },
+    "extra": {
+        "expose": [
+            "client"
+        ]
     }
-  },
-  "require": {
-    "silverstripe/framework": "^4 || ^5",
-    "ext-json": "*"
-  },
-  "extra": {
-    "expose": [
-      "client"
-    ]
-  }
-
 }
