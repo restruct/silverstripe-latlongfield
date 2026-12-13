@@ -27,6 +27,18 @@ class LatLongField
     private static $geocode_timeout = 5;
 
     /**
+     * Validate the value on submit (#5, on by default): a value that validateLatLong() rejects
+     * fails the form's validation, so a record holding an invalid coordinate cannot be saved until
+     * it is corrected. An empty value always passes. Set to false to accept any text again (the
+     * behaviour before 2.1.1). The check itself is LatLongFieldValidation, applied in
+     * _config/config.yml.
+     *
+     * @config
+     * @var bool
+     */
+    private static $validate_coordinate = true;
+
+    /**
      * @var string[]
      */
     protected $address_input_fields = [];

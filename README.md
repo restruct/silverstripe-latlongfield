@@ -103,6 +103,28 @@ $gps->setLocationPickerOptions([
 ]);                             // css_position, css_marginTop, css_display
 ```
 
+### Validation on save
+
+From 2.1.1 the field validates its value when the form is submitted, with
+`LatLongField::validateLatLong()` (see [Static helpers](#static-helpers)). A value that is not a
+coordinate, such as an address typed without clicking search, fails validation with a message on
+the field, and the record is not saved. An empty value passes; to make the field required, use the
+form's validator (`RequiredFields`) as for any other field.
+
+**This also applies to records that already hold an invalid value:** such a record can no longer
+be saved through the form until the coordinate is corrected or cleared. Saving through the ORM
+(`$record->write()`) is not affected.
+
+On Silverstripe 5 fields are validated through the form's validator, so a front-end form without
+one is not checked (every CMS edit form has one). Silverstripe 6 validates every field.
+
+To switch the check off again (the behaviour before 2.1.1):
+
+```yaml
+Restruct\SilverStripe\Forms\LatLongField:
+  validate_coordinate: false
+```
+
 ### Defaults the field sets
 
 When it renders, the field adds a `text` class (for CMS styling), a placeholder

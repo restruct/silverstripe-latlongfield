@@ -163,3 +163,22 @@ test('with address fields the input is read-only and search geocodes those field
     await expect(reloaded.input).toHaveValue('52.079984,4.311346');
     await expect(page.locator('input[name="City"]')).toHaveValue('Den Haag');
 });
+
+test('a value that is not a coordinate is refused on Save with a message, and the stored value stays (#5)', async ({ page }) => {
+    const { id, ...f } = await freshPlace(page, 'Invalid', 'plain', '52.16502,4.48318');
+
+    // An address typed without searching was saved as-is before 2.1.1.
+    await f.input.fill('Breestraat 1, Leiden');
+    const posted = page.waitForRequest((r) => r.method() === 'POST' && /\/ItemEditForm(\?|$)/.test(r.url()));
+    await page.locator('button[name="action_doSave"]').click();
+    await (await posted).response();
+    await expect(page.getByText('"Position (lat.,long.)" is not a valid coordinate')).toBeVisible();
+
+    const reloaded = await openPlace(page, id);
+    await expect(reloaded.input).toHaveValue('52.16502,4.48318');
+
+    // A corrected value saves as before.
+    await reloaded.input.fill('52.15,4.49');
+    await saveForm(page);
+    await expect((await openPlace(page, id)).input).toHaveValue('52.15,4.49');
+});

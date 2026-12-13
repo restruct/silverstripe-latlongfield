@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.1.1 (unreleased)
+
+### Fixed
+
+- The field did not validate its own value, so any text could be saved as a coordinate. It now
+  validates on submit with `validateLatLong()`: a value that is not a valid `"lat,long"`
+  coordinate fails the form's validation with a message on the field. An empty value still
+  passes. (#5)
+
+  **Consequence:** a record that already holds an invalid coordinate can no longer be saved
+  through its edit form until the value is corrected or cleared. To switch the check off, set
+  `validate_coordinate: false` on `Restruct\SilverStripe\Forms\LatLongField` (on by default;
+  see the README, "Validation on save"). On Silverstripe 5 only forms with a validator are checked
+  (every CMS edit form has one).
+
 ## 2.1.0 (2026-10-08)
 
 ### Added

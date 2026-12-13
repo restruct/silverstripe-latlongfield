@@ -1,3 +1,8 @@
 ---
 name: latlongfield
 ---
+
+Restruct\SilverStripe\Forms\LatLongField:
+  # Validate the coordinate on submit (#5); switch off with validate_coordinate: false
+  extensions:
+    - Restruct\SilverStripe\Forms\LatLongFieldValidation
