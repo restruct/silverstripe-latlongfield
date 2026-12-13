@@ -3,7 +3,7 @@
 This is the `v1` line (Silverstripe 4 and 5), bug fixes only. Silverstripe 5 and 6 are supported
 by 2.x on `main`.
 
-## 1.0.8 (unreleased)
+## 1.0.8 (2026-12-13)
 
 - The field did not validate its own value, so any text could be saved as a coordinate. It now
   validates on submit: a value that is not a valid `"lat,long"` coordinate (the rules of 2.x's
