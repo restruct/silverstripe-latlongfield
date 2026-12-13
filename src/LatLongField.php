@@ -19,6 +19,17 @@ class LatLongField
     protected $template = 'LatLongField';
 
     /**
+     * Validate the value on submit (#5, on by default from 1.0.8): a value that is not a valid
+     * coordinate fails the form's validation, so a record holding one cannot be saved until it is
+     * corrected. An empty value always passes. Set to false to accept any text again (the
+     * behaviour before 1.0.8).
+     *
+     * @config
+     * @var bool
+     */
+    private static $validate_coordinate = true;
+
+    /**
      * @var string[]
      */
     protected $address_input_fields = [];
@@ -127,6 +138,43 @@ class LatLongField
         foreach($options as $key => $val){
             $this->location_picker_options[$key] = $val;
         }
+    }
+
+    /**
+     * Validate the coordinate on submit (#5); see the `validate_coordinate` config.
+     *
+     * Uses the rules of 2.x's validateLatLong() (two numeric parts, latitude -90..90, longitude
+     * -180..180), not this line's validateLatLong(), whose floatval() test rejects any coordinate
+     * on the equator or the prime meridian and accepts "52abc,4". validateLatLong() itself stays as
+     * it is on this bug-fix line.
+     *
+     * @param \SilverStripe\Forms\Validator $validator
+     * @return bool
+     */
+    public function validate($validator)
+    {
+        $result = parent::validate($validator);
+
+        $value = $this->dataValue();
+        if (!static::config()->get('validate_coordinate') || $value === null || $value === '') {
+            return $result;
+        }
+        $parts = self::splitLatLong($value);
+        if ($parts !== null && abs($parts[0]) <= 90 && abs($parts[1]) <= 180) {
+            return $result;
+        }
+
+        $name = strip_tags($this->Title() ? $this->Title() : $this->getName());
+        $validator->validationError(
+            $this->getName(),
+            _t(
+                self::class . '.INVALID_COORDINATE',
+                '"{name}" is not a valid coordinate. Enter latitude,longitude in decimal degrees, for example 52.16502,4.48318.',
+                ['name' => $name]
+            ),
+            'validation'
+        );
+        return false;
     }
 
     /*
