@@ -2,8 +2,9 @@ name: CI
 
 on:
   push:
-    # main is the default branch (portfolio convention). Older release lines (v1) are hotfix
-    # branches without CI.
+    # main is the default branch (portfolio convention). The v1 line (Silverstripe 4/5, bug fixes)
+    # was a hotfix branch without CI until 2026-12-13; it now has its own workflow on that branch
+    # (our own release lines without CI get CI, decision of 2026-12-10).
     branches: [main]
   pull_request:
   workflow_dispatch:
