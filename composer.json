@@ -1,6 +1,7 @@
 {
   "name": "restruct/silverstripe-latlongfield",
   "description": "Stand-alone latlong field, abstracted from mappable or a comparable module",
+  "license": "MIT",
   "type": "silverstripe-vendormodule",
   "keywords": ["silverstripe", "mappable", "geocoding"],
   "authors": [
